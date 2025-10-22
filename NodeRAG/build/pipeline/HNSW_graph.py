@@ -11,9 +11,17 @@ class HNSW_pipeline():
     def __init__(self,config:NodeConfig):
         
         self.config = config
+        
+        if not os.path.exists(self.config.embedding):
+            self.config.console.print(f"[bold red]FATAL ERROR in HNSW Pipeline: The required embedding file is missing.[/bold red]")
+            self.config.console.print(f"Path not found: '{self.config.embedding}'")
+            self.config.console.print("[bold red]This means the Embedding pipeline failed to produce its output. Cannot continue.[/bold red]")
+            # Raise a clear exception to halt the entire process.
+            raise FileNotFoundError(f"Cannot start HNSW pipeline, required embedding file not found: {self.config.embedding}")
+        
         self.mapper = self.load_mapper()
         self.hnsw = self.load_hnsw()
-        
+
     def load_mapper(self) -> Mapper:
         
         mapping_list = [self.config.semantic_units_path,
@@ -21,13 +29,24 @@ class HNSW_pipeline():
                         self.config.high_level_elements_path,
                         self.config.text_path]
         
-        for i in range(len(mapping_list)):
-            if not os.path.exists(mapping_list[i]):
-                mapping_list.pop(i)
+        valid_mapping_list = [path for path in mapping_list if os.path.exists(path)]
         
-        mapper = Mapper(mapping_list)
-        if os.path.exists(self.config.embedding):
+        mapper = Mapper(valid_mapping_list)
+        
+        try:
+            self.config.console.print(f"[cyan]Loading embeddings from '{self.config.embedding}'...[/cyan]")
             mapper.add_embedding(self.config.embedding)
+            self.config.console.print(f"[green]Successfully loaded {len(mapper.embeddings)} embeddings.[/green]")
+        
+        except ValueError as e:
+            self.config.console.print(f"[bold red]FATAL ERROR: Failed to process the embedding file. It appears to be corrupted.[/bold red]")
+            self.config.console.print(f"File path: '{self.config.embedding}'")
+            self.config.console.print(f"Error details: {e}")
+            raise # Re-raise the exception to halt the pipeline
+        except Exception as e:
+            # Catch any other unexpected errors during file loading.
+            self.config.console.print(f"[bold red]An unexpected error occurred while loading the embedding file: {e}[/bold red]")
+            raise
             
         return mapper
     
